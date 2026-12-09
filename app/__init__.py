@@ -1,0 +1,1 @@
+"""LangChain research assistant application."""
