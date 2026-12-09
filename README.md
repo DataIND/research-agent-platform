@@ -1,5 +1,8 @@
 # Research Agent Platform
 
+A research assistant with a Streamlit chat UI, FastAPI backend, LangChain agent,
+local Ollama model, and SearXNG web search. Optional LangSmith tracing captures
+agent runs in your configured project.
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -38,6 +41,10 @@ available but off by default.
 
 ## Architecture
 
+```text
+Browser → Streamlit UI → FastAPI → LangChain agent → Ollama
+                                      └──────────→ SearXNG
+                         LangSmith tracing (optional)
 ```mermaid
 flowchart LR
     User([Browser]) --> UI[Streamlit UI]
@@ -141,16 +148,28 @@ To stop SearXNG when you are done:
 docker compose down
 ```
 
+The UI sends each prompt to `POST /api/v1/chat`. FastAPI invokes the agent in a
+worker thread so model and search calls do not block the async request loop. The
+agent can call SearXNG for current information, and LangSmith can capture traced
+runs when configured.
 ### Default ports
 
+## Setup
 | Service | Port | URL |
 | --- | --- | --- |
 | Streamlit UI | 8501 | http://localhost:8501 |
 | FastAPI backend | 8000 | http://localhost:8000 |
 | SearXNG | 8080 | http://localhost:8080 |
 
+1. Install Ollama and pull a chat model, for example `ollama pull qwen3:4b`.
+2. Copy `.env.example` to `.env` and configure `LANGSMITH_API_KEY` if you want
+   tracing. Set `OLLAMA_MODEL`, `SEARXNG_URL`, or `API_BASE_URL` as needed.
+3. Install the Python dependencies:
 ## Configuration
 
+   ```bash
+   pip install -r requirements.txt
+   ```
 Settings are read from environment variables, or from a `.env` file in the
 project root.
 
@@ -189,8 +208,12 @@ curl -X POST http://localhost:8000/api/v1/chat \
 }
 ```
 
+4. Start SearXNG:
 `query` must be between 1 and 5,000 characters.
 
+   ```bash
+   docker compose up -d searxng
+   ```
 ### `POST /api/v1/chat/stream`
 
 Takes the same request body and streams the agent's progress as
@@ -255,12 +278,17 @@ LANGSMITH_API_KEY=your-api-key
 LANGSMITH_PROJECT=local-ai-research-agent
 ```
 
+5. Start the FastAPI backend in one terminal:
 Get an API key from [smith.langchain.com](https://smith.langchain.com/). The
 older `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY` and `LANGCHAIN_PROJECT`
 variables are also supported.
 
+   ```bash
+   uvicorn app.main:app --reload
+   ```
 ## Troubleshooting
 
+6. Start the Streamlit UI in another terminal:
 | Symptom | Likely cause and fix |
 | --- | --- |
 | Sidebar shows **API OFFLINE** | The backend is not running, or the address in the sidebar is wrong. Start it with `uvicorn app.main:app --reload`. |
@@ -270,14 +298,25 @@ variables are also supported.
 | "Search service error" in answers | SearXNG is not reachable. Check `docker compose ps` and `SEARXNG_URL`. |
 | A port is already in use | Change the port mapping in `docker-compose.yml`, start uvicorn with `--port`, or start Streamlit with `--server.port`. |
 
+   ```bash
+   streamlit run streamlit_app.py
+   ```
 ## Limitations
 
+Open the local URL printed by Streamlit (usually `http://localhost:8501`). The
+sidebar shows whether the UI can reach FastAPI and lets you change its address.
+The backend exposes `POST /api/v1/chat` and `GET /health`.
 - Each question is answered independently. The agent does not see earlier
   messages in the conversation.
 - The search tool passes only the top five SearXNG results to the model.
 - Answer quality depends on the local model. Small models can misread or
   misattribute search results, so check important claims against the sources.
 
+## LangSmith
 ## License
 
+Set `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, and `LANGSMITH_PROJECT` in
+`.env` to trace requests. Existing configurations using
+`LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`, and `LANGCHAIN_PROJECT` are also
+supported.
 Released under the [MIT License](LICENSE).
