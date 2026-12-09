@@ -48,7 +48,12 @@ runs when configured.
 
 Open the local URL printed by Streamlit (usually `http://localhost:8501`). The
 sidebar shows whether the UI can reach FastAPI and lets you change its address.
-The backend exposes `POST /api/v1/chat` and `GET /health`.
+The backend exposes:
+
+- `POST /api/v1/chat`: returns the full answer and its `sources` in one response.
+- `POST /api/v1/chat/stream`: streams newline-delimited JSON events (`search`,
+  `token`, `final`, `error`) as the agent works. The Streamlit UI uses this one.
+- `GET /health`.
 
 ## LangSmith
 

@@ -1,5 +1,6 @@
 """Streamlit chat UI for the FastAPI research agent."""
 
+import json
 import os
 
 import requests
@@ -21,7 +22,6 @@ st.markdown(
     <style>
       @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap');
       :root { --ink: #20251f; --muted: #777c72; --paper: #f7f7f2; --green: #456b4e; }
-      .stApp { background: var(--paper); color: var(--ink); }
       html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
       [data-testid="stHeader"] { background: transparent; }
       .block-container { max-width: 850px; padding-top: 2.5rem; padding-bottom: 4rem; }
@@ -65,13 +65,49 @@ api_url = st.sidebar.text_input(
     help="The address where the FastAPI service is running.",
 ).strip().rstrip("/")
 
-try:
-    health = requests.get(f"{api_url}/health", timeout=2)
-    is_online = health.ok
-except requests.RequestException:
-    is_online = False
 
-if is_online:
+@st.cache_data(ttl=10, show_spinner=False)
+def api_is_online(base_url: str) -> bool:
+    """Check the API, caching the result so reruns don't wait on it."""
+    try:
+        return requests.get(f"{base_url}/health", timeout=2).ok
+    except requests.RequestException:
+        return False
+
+
+def render_sources(sources: list[dict]) -> None:
+    if not sources:
+        return
+    with st.expander(f"Sources ({len(sources)})"):
+        for source in sources:
+            title = source.get("title") or source["url"]
+            st.markdown(f"- [{title}]({source['url']})")
+
+
+def stream_research(base_url: str, question: str):
+    """Yield the events the API streams back for one question."""
+    with requests.post(
+        f"{base_url}/api/v1/chat/stream",
+        json={"query": question},
+        timeout=(5, 300),
+        stream=True,
+    ) as response:
+        if not response.ok:
+            try:
+                detail = response.json().get("detail", response.reason)
+            except ValueError:
+                detail = response.reason
+            # Validation errors come back as a list of problems.
+            if not isinstance(detail, str):
+                detail = "The API rejected the request."
+            yield {"type": "error", "message": f"The research request failed: {detail}"}
+            return
+        for line in response.iter_lines(decode_unicode=True):
+            if line:
+                yield json.loads(line)
+
+
+if api_is_online(api_url):
     st.sidebar.markdown(
         '<span class="status-pill">● API CONNECTED</span>',
         unsafe_allow_html=True,
@@ -107,7 +143,11 @@ st.markdown('<div class="rule"></div>', unsafe_allow_html=True)
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+        if message.get("error"):
+            st.error(message["content"])
+        else:
+            st.markdown(message["content"])
+            render_sources(message.get("sources", []))
 
 if not st.session_state.messages:
     st.markdown("**Start with a question like**")
@@ -134,27 +174,50 @@ if query:
         st.markdown(query)
 
     with st.chat_message("assistant"):
-        with st.spinner("Researching your question…"):
-            try:
-                response = requests.post(
-                    f"{api_url}/api/v1/chat",
-                    json={"query": query},
-                    timeout=(5, 300),
-                )
-                response.raise_for_status()
-                answer = response.json().get("answer", "The API returned no answer.")
-            except requests.Timeout:
-                answer = "The request took too long. Please try again."
-            except requests.ConnectionError:
-                answer = "Could not connect to the API. Check the FastAPI address in the sidebar."
-            except requests.HTTPError as error:
-                try:
-                    detail = error.response.json().get("detail", str(error))
-                except (ValueError, AttributeError):
-                    detail = str(error)
-                answer = f"The research request failed: {detail}"
-            except (requests.RequestException, ValueError) as error:
-                answer = f"Could not read the API response: {error}"
+        answer, sources, error = "", [], None
+        progress = st.status("Researching your question…", expanded=False)
+        answer_area = st.empty()
+        try:
+            for event in stream_research(api_url, query):
+                kind = event.get("type")
+                if kind == "search":
+                    progress.update(label="Searching the web…")
+                    progress.write(f"Searched: {event.get('query', '')}")
+                    # Text written before a search is the model thinking
+                    # aloud; the real answer starts after the results.
+                    answer = ""
+                    answer_area.empty()
+                elif kind == "token":
+                    if not answer:
+                        progress.update(label="Writing the answer…")
+                    answer += event.get("content", "")
+                    answer_area.markdown(answer + "▌")
+                elif kind == "final":
+                    answer = event.get("answer") or answer
+                    sources = event.get("sources", [])
+                elif kind == "error":
+                    error = event.get("message", "The research request failed.")
+        except requests.Timeout:
+            error = "The request took too long. Please try again."
+        except requests.ConnectionError:
+            error = "Could not connect to the API. Check the FastAPI address in the sidebar."
+        except (requests.RequestException, ValueError) as exc:
+            error = f"Could not read the API response: {exc}"
 
-        st.markdown(answer)
-    st.session_state.messages.append({"role": "assistant", "content": answer})
+        if not error and not answer:
+            error = "The API returned no answer."
+
+        if error:
+            progress.update(label="Research failed", state="error")
+            answer_area.empty()
+            st.error(error)
+            st.session_state.messages.append(
+                {"role": "assistant", "content": error, "error": True}
+            )
+        else:
+            progress.update(label="Research complete", state="complete")
+            answer_area.markdown(answer)
+            render_sources(sources)
+            st.session_state.messages.append(
+                {"role": "assistant", "content": answer, "sources": sources}
+            )

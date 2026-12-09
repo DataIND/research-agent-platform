@@ -1,8 +1,12 @@
+import logging
 
 from fastapi import FastAPI
 
 from app.api.routes.chat import router as chat_router
 
+
+# Show the app's own INFO logs (such as search queries) next to uvicorn's.
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(
     title="Local AI Research Agent",

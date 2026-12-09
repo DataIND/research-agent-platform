@@ -1,10 +1,13 @@
-
 import os
 import json
+import logging
+
 import requests
 
 import app.config  # noqa: F401
 from langchain.tools import tool
+
+logger = logging.getLogger(__name__)
 
 SEARXNG_URL = os.getenv(
     "SEARXNG_URL",
@@ -16,7 +19,7 @@ SEARXNG_URL = os.getenv(
 def search(search_query: str) -> str:
     """Search the internet for current and relevant information."""
 
-    print(f"Searching for: {search_query}")
+    logger.info("Searching for: %s", search_query)
 
     try:
         response = requests.get(

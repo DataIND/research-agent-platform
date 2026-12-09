@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, Field
 
 
@@ -11,7 +10,16 @@ class ChatRequest(BaseModel):
     )
 
 
+class Source(BaseModel):
+    title: str
+    url: str
+
+
 class ChatResponse(BaseModel):
     query: str
     answer: str
+    sources: list[Source] = Field(
+        default_factory=list,
+        description="Web search results the agent retrieved while answering"
+    )
     status: str

@@ -1,9 +1,10 @@
-fastapi
+fastapi>=0.110
 uvicorn[standard]
-langchain
-langchain-ollama
+langchain>=1.0
+langchain-ollama>=1.0
 langsmith
 python-dotenv
 requests
-streamlit>=1.36
-pydantic
+httpx
+streamlit>=1.40
+pydantic>=2

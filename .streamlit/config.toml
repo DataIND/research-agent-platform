@@ -1,0 +1,9 @@
+# Fixed light theme so the custom styling in streamlit_app.py stays readable
+# when a visitor's browser or Streamlit settings prefer dark mode.
+[theme]
+base = "light"
+primaryColor = "#456b4e"
+backgroundColor = "#f7f7f2"
+secondaryBackgroundColor = "#eff0e9"
+textColor = "#20251f"
+font = "sans serif"
