@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+langchain
+langchain-ollama
+langsmith
+python-dotenv
+requests
+streamlit>=1.36
+pydantic

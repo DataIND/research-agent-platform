@@ -1,0 +1,14 @@
+
+use_default_settings: true
+
+general:
+  instance_name: "Local SearXNG"
+
+search:
+  formats:
+    - html
+    - json
+
+server:
+  secret_key: "replace-with-your-own-random-secret"
+  limiter: false
